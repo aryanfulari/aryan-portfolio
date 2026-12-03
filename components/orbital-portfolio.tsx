@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { PORTFOLIO_DATA, type SocialLink } from "@/lib/portfolio-data";
 import {
   createAsciiIntroCanvas,
@@ -36,6 +37,13 @@ function SocialIcon({ label }: { label: SocialLink["label"] }) {
   );
 }
 
+interface ViewTransitionLike {
+  ready: Promise<void>;
+  finished: Promise<void>;
+}
+
+type StartViewTransitionFn = (updateCallback: () => void) => ViewTransitionLike;
+
 const PALETTE_SWATCHES: Array<{ id: PaletteId; label: string; gradient: string }> = [
   { id: "amber", label: "Solar Amber theme", gradient: "linear-gradient(135deg,#ffb000 50%,#6ee7f9 50%)" },
   { id: "nebula", label: "JWST Nebula theme", gradient: "linear-gradient(135deg,#ff5e99 50%,#c084fc 50%)" },
@@ -47,12 +55,14 @@ export default function OrbitalPortfolio() {
   const saturnCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const portraitCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const introCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const themeWaveRef = useRef<HTMLDivElement | null>(null);
 
   const cosmosCtrlRef = useRef<CosmosController | null>(null);
   const saturnCtrlRef = useRef<SaturnController | null>(null);
   const portraitCtrlRef = useRef<PortraitController | null>(null);
   const introCtrlRef = useRef<IntroController | null>(null);
   const introTimersRef = useRef<number[]>([]);
+  const themeTransitionIdRef = useRef(0);
 
   const [palette, setPalette] = useState<PaletteId>("amber");
   const [fxPaused, setFxPaused] = useState(false);
@@ -209,14 +219,106 @@ export default function OrbitalPortfolio() {
     };
   }, [clearIntroTimers, closeIntro, runIntro]);
 
-  const handlePaletteChange = (id: PaletteId) => {
-    setPalette(id);
-    document.documentElement.setAttribute("data-palette", id);
-    window.localStorage.setItem("orbital-palette", id);
-    cosmosCtrlRef.current?.setPalette(id);
-    saturnCtrlRef.current?.setPalette(id);
-    portraitCtrlRef.current?.setPalette(id);
-    introCtrlRef.current?.setPalette(id);
+  const handlePaletteChange = (
+    id: PaletteId,
+    e: React.MouseEvent<HTMLButtonElement>
+  ) => {
+    if (id === palette) return;
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    const endRadius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y)
+    );
+
+    const applyPalette = () => {
+      document.documentElement.setAttribute("data-palette", id);
+      window.localStorage.setItem("orbital-palette", id);
+      cosmosCtrlRef.current?.setPalette(id);
+      saturnCtrlRef.current?.setPalette(id);
+      portraitCtrlRef.current?.setPalette(id);
+      introCtrlRef.current?.setPalette(id);
+      flushSync(() => {
+        setPalette(id);
+      });
+    };
+
+    const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const startViewTransition = (
+      document as Document & { startViewTransition?: StartViewTransitionFn }
+    ).startViewTransition?.bind(document);
+
+    if (prefersReduced || !startViewTransition) {
+      applyPalette();
+      if (!prefersReduced) {
+        cosmosCtrlRef.current?.triggerThemeWave(x, y, endRadius);
+      }
+      return;
+    }
+
+    const transitionId = ++themeTransitionIdRef.current;
+    const root = document.documentElement;
+    root.classList.add("is-theme-rippling");
+
+    const transition = startViewTransition(() => {
+      applyPalette();
+    });
+
+    transition.ready
+      .then(() => {
+        if (transitionId !== themeTransitionIdRef.current) return;
+
+        // Expand the new theme across the entire page as a circular wave from the clicked icon
+        root.animate(
+          {
+            clipPath: [
+              `circle(0px at ${x}px ${y}px)`,
+              `circle(${endRadius}px at ${x}px ${y}px)`,
+            ],
+          },
+          {
+            duration: 860,
+            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+            pseudoElement: "::view-transition-new(root)",
+          }
+        );
+
+        // Luminous wavefront riding just inside the expanding boundary
+        const waveEl = themeWaveRef.current;
+        if (waveEl) {
+          waveEl.style.left = `${x}px`;
+          waveEl.style.top = `${y}px`;
+          waveEl.style.width = `${endRadius * 2}px`;
+          waveEl.style.height = `${endRadius * 2}px`;
+          waveEl.getAnimations().forEach((anim) => anim.cancel());
+          waveEl.animate(
+            [
+              { transform: "translate(-50%, -50%) scale(0.002)", opacity: 0.95 },
+              { transform: "translate(-50%, -50%) scale(0.55)", opacity: 0.7, offset: 0.45 },
+              { transform: "translate(-50%, -50%) scale(1)", opacity: 0 },
+            ],
+            {
+              duration: 860,
+              easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+              fill: "none",
+            }
+          );
+        }
+
+        // Synced ASCII starfield shimmer wave on desktop (disabled automatically on mobile touch)
+        cosmosCtrlRef.current?.triggerThemeWave(x, y, endRadius);
+      })
+      .catch(() => {
+        // Safely ignore AbortError if another theme swatch is clicked mid-wave
+      });
+
+    transition.finished.finally(() => {
+      if (transitionId === themeTransitionIdRef.current) {
+        root.classList.remove("is-theme-rippling");
+      }
+    });
   };
 
   const handleToggleFx = () => {
@@ -254,6 +356,9 @@ export default function OrbitalPortfolio() {
 
       {/* Full-page fixed deep-space ASCII cosmos (galaxies, distant planets & gentle 2.6s ripples) */}
       <canvas ref={cosmosCanvasRef} className="cosmos-bg" aria-hidden="true" />
+
+      {/* Luminous wavefront edge synchronized with circular theme-switch ripple */}
+      <div ref={themeWaveRef} className="theme-wave-ring" aria-hidden="true" />
 
       {/* Sub-2s Centered Wide ASCII Intro */}
       <div
@@ -328,7 +433,7 @@ export default function OrbitalPortfolio() {
                   aria-label={sw.label}
                   aria-pressed={palette === sw.id}
                   style={{ background: sw.gradient }}
-                  onClick={() => handlePaletteChange(sw.id)}
+                  onClick={(e) => handlePaletteChange(sw.id, e)}
                 />
               ))}
             </div>

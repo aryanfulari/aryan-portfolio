@@ -103,6 +103,7 @@ export interface CosmosController {
   setPalette: (id: PaletteId) => void;
   getRipples: () => RippleState[];
   triggerRipple: (clientX: number, clientY: number) => void;
+  triggerThemeWave: (clientX: number, clientY: number, maxRadius: number) => void;
   destroy: () => void;
 }
 
@@ -157,6 +158,7 @@ export function createCosmosField(
       setPalette: () => {},
       getRipples: () => [],
       triggerRipple: () => {},
+      triggerThemeWave: () => {},
       destroy: () => {},
     };
   }
@@ -257,7 +259,15 @@ export function createCosmosField(
     render(0);
   }
 
+  function isMobileTouch(): boolean {
+    return (
+      window.matchMedia("(hover: none) and (pointer: coarse)").matches ||
+      window.matchMedia("(max-width: 767px) and (pointer: coarse)").matches
+    );
+  }
+
   function triggerRipple(clientX: number, clientY: number) {
+    if (isMobileTouch()) return;
     const reach = Math.min(Math.max(w, h) * 0.72, 920);
     ripples.push({
       x: clientX,
@@ -266,6 +276,20 @@ export function createCosmosField(
       maxRadius: reach,
       age: 0,
       duration: 2.6,
+      alpha: 1,
+    });
+    if (ripples.length > 6) ripples.shift();
+  }
+
+  function triggerThemeWave(clientX: number, clientY: number, maxRadius: number) {
+    if (paused || isMobileTouch()) return;
+    ripples.push({
+      x: clientX,
+      y: clientY,
+      radius: 12,
+      maxRadius: Math.max(maxRadius, Math.hypot(w, h)),
+      age: 0,
+      duration: 1.15,
       alpha: 1,
     });
     if (ripples.length > 6) ripples.shift();
@@ -407,6 +431,7 @@ export function createCosmosField(
 
   function onPointerDown(e: PointerEvent) {
     if (paused) return;
+    if (e.pointerType === "touch" || isMobileTouch()) return;
     const target = e.target as HTMLElement | null;
     if (target?.closest("button, a, input, textarea, label, [role='dialog']")) return;
     triggerRipple(e.clientX, e.clientY);
@@ -429,6 +454,7 @@ export function createCosmosField(
       return ripples;
     },
     triggerRipple,
+    triggerThemeWave,
     destroy() {
       cancelAnimationFrame(rafId);
       window.removeEventListener("pointerdown", onPointerDown);
@@ -618,6 +644,12 @@ export function createAsciiIntroCanvas(
   }
 
   function onClick(e: PointerEvent) {
+    if (
+      e.pointerType === "touch" ||
+      window.matchMedia("(hover: none) and (pointer: coarse)").matches
+    ) {
+      return;
+    }
     const r = canvas.getBoundingClientRect();
     extraRipples.push({ x: e.clientX - r.left, y: e.clientY - r.top, rad: 8, a: 1 });
   }
@@ -702,7 +734,7 @@ export function createOrbitalSaturnScene(
   ];
 
   function getLayout() {
-    const cx = width > 900 ? cols * 0.69 : cols * 0.52;
+    const cx = width > 900 ? cols * 0.71 : cols * 0.52;
     const cy = rows * 0.5;
     const worldSpan = 2.68;
     // Larger, more commanding Saturn presence on desktop & mobile
