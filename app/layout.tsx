@@ -1,40 +1,47 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono, Noto_Sans_Devanagari, Noto_Sans_Kannada, Space_Grotesk } from "next/font/google";
+import {
+  JetBrains_Mono,
+  Noto_Sans_Devanagari,
+  Noto_Sans_Kannada,
+  Space_Grotesk,
+  Syne,
+} from "next/font/google";
 import "./globals.css";
-import { ThemeProvider } from "./theme-provider";
-import Preloader from "@/components/preloader";
-import SideRays from "@/components/side-rays";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const syne = Syne({
+  variable: "--font-syne",
   subsets: ["latin"],
+  weight: ["600", "700", "800"],
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-jetbrains-mono",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
 });
 
 const spaceGrotesk = Space_Grotesk({
   variable: "--font-space-grotesk",
   subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+  weight: ["400", "500", "600"],
 });
 
 const notoDevanagari = Noto_Sans_Devanagari({
   variable: "--font-devanagari",
   subsets: ["devanagari"],
-  weight: ["400", "700"],
+  weight: ["400", "600"],
 });
 
 const notoKannada = Noto_Sans_Kannada({
   variable: "--font-kannada",
   subsets: ["kannada"],
-  weight: ["400", "700"],
+  weight: ["400", "600"],
 });
 
 export const metadata: Metadata = {
   title: "Aryan Fulari",
-  description: "Portfolio of Aryan Fulari",
+  description:
+    "Portfolio of Aryan Fulari — B.Tech IT student at AISSMS IOIT, Pune building AI/ML pipelines, full-stack systems, and exploring astronomy & space science.",
 };
 
 export default function RootLayout({
@@ -43,27 +50,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning className="scroll-smooth">
+    <html lang="en" data-palette="amber" suppressHydrationWarning className="scroll-smooth">
       <body
-        className={`${geistSans.variable} ${geistMono.variable} ${notoDevanagari.variable} ${notoKannada.variable} ${spaceGrotesk.variable} antialiased`}
+        className={`${syne.variable} ${jetbrainsMono.variable} ${spaceGrotesk.variable} ${notoDevanagari.variable} ${notoKannada.variable} antialiased`}
       >
-        <Preloader />
-        <div className="fixed inset-0 -z-10 bg-[#0a0a0a]">
-          <SideRays
-            speed={3.6}
-            rayColor1="#e9dfbe"
-            rayColor2="#67a1e1"
-            intensity={1.7}
-            spread={2.5}
-            origin="top-right"
-            tilt={30}
-            saturation={0.85}
-            blend={0.85}
-            falloff={1.6}
-            opacity={1}
-          />
-        </div>
-        <ThemeProvider>{children}</ThemeProvider>
+        {children}
       </body>
     </html>
   );
